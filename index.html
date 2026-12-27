@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#050b18">
+<title>JARVIS AI</title>
+<style>
+* { box-sizing:border-box }
+body {
+margin:0; min-height:100vh; padding:25px 18px;
+background:radial-gradient(circle,#102747,#050b18 70%);
+color:#d9f5ff; font-family:Arial,sans-serif;text-align:center;
+}
+h1 {letter-spacing:9px;color:#61d9ff;text-shadow:0 0 20px #00aeff}
+.status {color:#62cfff;letter-spacing:3px;font-size:12px}
+.core {
+width:190px;height:190px;margin:45px auto 30px;
+border:3px solid #35caff;border-radius:50%;
+box-shadow:0 0 35px #008cff,inset 0 0 30px #008cff;
+display:flex;align-items:center;justify-content:center;
+animation:glow 3s infinite alternate;
+}
+.core span {font-size:65px;color:#8be8ff}
+@keyframes glow {to{box-shadow:0 0 55px #00bfff,inset 0 0 40px #00bfff}}
+.panel {
+max-width:550px;margin:22px auto;padding:18px;
+background:#07182a;border:1px solid #17628c;
+border-radius:12px;text-align:left;min-height:120px;
+}
+.panel h3 {color:#4bcfff;font-size:13px;letter-spacing:2px}
+#response {white-space:pre-wrap;line-height:1.5}
+input {
+width:90%;max-width:430px;padding:15px;
+background:#07182a;border:1px solid #38caff;
+border-radius:10px;color:white;font-size:16px;
+}
+button {
+background:#07365a;color:#bcefff;border:1px solid #38caff;
+border-radius:12px;padding:15px 20px;margin:8px;
+font-size:14px;letter-spacing:2px;cursor:pointer;
+}
+button:disabled {opacity:.5}
+#talk {width:85%;max-width:320px;font-weight:bold}
+footer {margin-top:35px;color:#477d9d;font-size:11px}
+</style>
+</head>
+<body>
+<h1>J.A.R.V.I.S.</h1>
+<div class="status" id="status">SYSTEM ONLINE</div>
+
+<div class="core"><span>✧</span></div>
+
+<button id="talk">🎙 TALK TO JARVIS</button>
+
+<div class="panel">
+<h3>JARVIS RESPONSE</h3>
+<div id="response">Good afternoon. JARVIS systems online. How may I assist you?</div>
+</div>
+
+<input id="message" placeholder="Talk to JARVIS..." autocomplete="off">
+<br>
+<button id="send">SEND MESSAGE</button>
+<button id="clear">NEW CONVERSATION</button>
+
+<footer>PERSONAL AI ASSISTANT • JARVIS SYSTEMS</footer>
+
+<script>
+const WORKER_URL = "https://jarvis-ai.bradydefreese11.workers.dev";
+
+const statusText = document.getElementById("status");
+const response = document.getElementById("response");
+const message = document.getElementById("message");
+const sendButton = document.getElementById("send");
+
+let conversation = [
+{
+role:"system",
+content:"You are JARVIS, an intelligent personal AI assistant inspired by a futuristic movie assistant. Be confident, helpful, natural, slightly witty, and concise. Help with school, farming, vehicles, workouts, and everyday tasks. Never claim to have performed an action unless you actually have."
+}
+];
+
+function speak(text) {
+if (!("speechSynthesis" in window)) return;
+speechSynthesis.cancel();
+const speech = new SpeechSynthesisUtterance(text);
+speech.rate = 1;
+speech.pitch = 0.9;
+speechSynthesis.speak(speech);
+}
+
+async function askJarvis(text) {
+if (!text.trim()) return;
+
+conversation.push({role:"user",content:text});
+response.textContent = "Thinking...";
+statusText.textContent = "JARVIS THINKING...";
+sendButton.disabled = true;
+
+try {
+const result = await fetch(WORKER_URL,{
+method:"POST",
+headers:{"Content-Type":"application/json"},
+body:JSON.stringify({messages:conversation})
+});
+
+const data = await result.json();
+
+if (!result.ok) {
+throw new Error(data.error?.message || "AI connection error");
+}
+
+const answer = data.choices?.[0]?.message?.content;
+
+if (!answer) throw new Error("No answer received.");
+
+conversation.push({role:"assistant",content:answer});
+response.textContent = answer;
+speak(answer);
+statusText.textContent = "SYSTEM ONLINE";
+
+} catch(error) {
+conversation.pop();
+response.textContent = "I'm having trouble connecting to my AI brain. " + error.message;
+statusText.textContent = "CONNECTION ERROR";
+} finally {
+sendButton.disabled = false;
+}
+}
+
+sendButton.addEventListener("click",()=>{
+const text=message.value.trim();
+if(!text)return;
+message.value="";
+askJarvis(text);
+});
+
+message.addEventListener("keydown",event=>{
+if(event.key==="Enter")sendButton.click();
+});
+
+document.getElementById("talk").addEventListener("click",()=>{
+const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+if(!Recognition){
+response.textContent="Voice recognition is unavailable. Please type your message.";
+return;
+}
+const recognition=new Recognition();
+recognition.lang="en-US";
+recognition.onstart=()=>statusText.textContent="LISTENING...";
+recognition.onresult=event=>{
+const words=event.results[0][0].transcript;
+message.value=words;
+askJarvis(words);
+};
+recognition.onerror=()=>statusText.textContent="SYSTEM ONLINE";
+recognition.onend=()=>{
+if(statusText.textContent==="LISTENING...")
+statusText.textContent="SYSTEM ONLINE";
+};
+recognition.start();
+});
+
+document.getElementById("clear").addEventListener("click",()=>{
+conversation=[conversation[0]];
+response.textContent="New conversation started. How may I help?";
+speechSynthesis.cancel();
+statusText.textContent="SYSTEM ONLINE";
+});
+</script>
+</body>
+</html>
+
